@@ -18,10 +18,12 @@ const GAP_HORIZONTAL = 16;
 
 const HORIZONTAL_ICON_MAX = 64;
 
-// Switch later (after more minimizing): LOWER enter breakpoint
-// Sticky behavior: once horizontal, it won't go back unless it becomes wide enough again
+// ✅ Your “switch later” tuning (width-based)
 const BREAKPOINT_ENTER = 180; // go horizontal when card width <= this
 const BREAKPOINT_EXIT = 220;  // go back vertical only when card width >= this
+
+// ✅ NEW: switch also when vertical icon becomes too small (top/bottom resize)
+const VERTICAL_ICON_TOO_SMALL = 36; // tweak 32–44 if you want
 
 const MIN_HORIZONTAL_ICON_PX = 24;
 
@@ -49,8 +51,10 @@ export default function EventCard({ title, icon }: Props) {
     const w = Math.max(0, cardSize.w - CARD_PADDING * 2);
     const h = Math.max(0, cardSize.h - CARD_PADDING * 2);
 
+    // Vertical icon (reserve title area)
     const iconVertical = Math.max(0, Math.min(w, h - TITLE_HEIGHT - GAP_VERTICAL));
 
+    // Horizontal icon (reserve title width)
     const reservedForTitle = Math.max(measuredTitleWidth, 80);
     const iconHorizontalRaw = Math.max(0, Math.min(h, w - GAP_HORIZONTAL - reservedForTitle));
     const iconHorizontal = Math.min(iconHorizontalRaw, HORIZONTAL_ICON_MAX);
@@ -63,21 +67,24 @@ export default function EventCard({ title, icon }: Props) {
 
     const canUseHorizontal = sizes.iconHorizontal >= MIN_HORIZONTAL_ICON_PX;
 
+    // ✅ Enter horizontal if:
+    // 1) width is narrow enough (your original behavior), OR
+    // 2) vertical icon becomes too small (h got smaller by top/bottom resize)
+    const shouldEnterHorizontal =
+      canUseHorizontal &&
+      (cardSize.w <= BREAKPOINT_ENTER || sizes.iconVertical <= VERTICAL_ICON_TOO_SMALL);
+
+    // ✅ Exit back to vertical only when width is clearly wide again
+    // AND vertical icon is no longer “too small” (prevents flip-flop on tiny sizes)
+    const shouldExitToVertical =
+      cardSize.w >= BREAKPOINT_EXIT && sizes.iconVertical > VERTICAL_ICON_TOO_SMALL + 8;
+
     setMode((prev) => {
-      // Enter horizontal when narrow enough
-      if (prev === "vertical" && cardSize.w <= BREAKPOINT_ENTER && canUseHorizontal) {
-        return "horizontal";
-      }
-
-      // Exit back to vertical only when clearly wide again
-      if (prev === "horizontal" && cardSize.w >= BREAKPOINT_EXIT) {
-        return "vertical";
-      }
-
-      // Otherwise, stay as-is (sticky)
+      if (prev === "vertical" && shouldEnterHorizontal) return "horizontal";
+      if (prev === "horizontal" && shouldExitToVertical) return "vertical";
       return prev;
     });
-  }, [cardSize, sizes.iconHorizontal]);
+  }, [cardSize, sizes.iconHorizontal, sizes.iconVertical]);
 
   const iconSize = mode === "horizontal" ? sizes.iconHorizontal : sizes.iconVertical;
   const emojiSize = Math.max(12, iconSize * 0.55);
