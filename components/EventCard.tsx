@@ -1,83 +1,130 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import { LayoutChangeEvent, StyleSheet, Text, View } from "react-native";
 
-export type EventCardProps = {
+type Props = {
   title: string;
-  icon: string; 
-
+  icon: string;
 };
-
 
 const CARD_RADIUS = 20;
 const CARD_PADDING = 8;
-const GAP = 8;
 
+const TITLE_FONT_SIZE = 18;
+const TITLE_LINE_HEIGHT = 22;
+const TITLE_HEIGHT = 30;
 
-const TITLE_HEIGHT = 25;
+const GAP_VERTICAL = 8;
+const GAP_HORIZONTAL = 16;
 
-const TITLE_FONT_SIZE = 16;
-const TITLE_FONT_WEIGHT = "700";
+const HORIZONTAL_ICON_MAX = 64;
 
-export default function EventCard({ title, icon }: EventCardProps) {
- 
-  const [iconSlot, setIconSlot] = useState({ w: 0, h: 0 });
+// Switch later (after more minimizing): LOWER enter breakpoint
+// Sticky behavior: once horizontal, it won't go back unless it becomes wide enough again
+const BREAKPOINT_ENTER = 180; // go horizontal when card width <= this
+const BREAKPOINT_EXIT = 220;  // go back vertical only when card width >= this
 
-  const onIconSlotLayout = (e: LayoutChangeEvent) => {
+const MIN_HORIZONTAL_ICON_PX = 24;
+
+export default function EventCard({ title, icon }: Props) {
+  const [cardSize, setCardSize] = useState<{ w: number; h: number } | null>(null);
+  const [measuredTitleWidth, setMeasuredTitleWidth] = useState<number>(0);
+  const [mode, setMode] = useState<"vertical" | "horizontal">("vertical");
+
+  const onCardLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
-    setIconSlot((prev) => {
-      if (prev.w === width && prev.h === height) return prev;
+    setCardSize((prev) => {
+      if (prev && Math.abs(prev.w - width) < 0.5 && Math.abs(prev.h - height) < 0.5) return prev;
       return { w: width, h: height };
     });
   };
 
-  const iconSize = useMemo(() => {
-    
-    return Math.max(0, Math.min(iconSlot.w, iconSlot.h));
-  }, [iconSlot]);
+  const onMeasureTitleLayout = (e: LayoutChangeEvent) => {
+    const { width } = e.nativeEvent.layout;
+    setMeasuredTitleWidth((prev) => (Math.abs(prev - width) < 0.5 ? prev : width));
+  };
 
-  const emojiSize = useMemo(() => {
-    // Emoji scales with the circle
-    return Math.max(10, iconSize * 0.55);
-  }, [iconSize]);
+  const sizes = useMemo(() => {
+    if (!cardSize) return { iconVertical: 0, iconHorizontal: 0 };
 
-  const showIcon = iconSize >= 8; 
+    const w = Math.max(0, cardSize.w - CARD_PADDING * 2);
+    const h = Math.max(0, cardSize.h - CARD_PADDING * 2);
+
+    const iconVertical = Math.max(0, Math.min(w, h - TITLE_HEIGHT - GAP_VERTICAL));
+
+    const reservedForTitle = Math.max(measuredTitleWidth, 80);
+    const iconHorizontalRaw = Math.max(0, Math.min(h, w - GAP_HORIZONTAL - reservedForTitle));
+    const iconHorizontal = Math.min(iconHorizontalRaw, HORIZONTAL_ICON_MAX);
+
+    return { iconVertical, iconHorizontal };
+  }, [cardSize, measuredTitleWidth]);
+
+  useEffect(() => {
+    if (!cardSize) return;
+
+    const canUseHorizontal = sizes.iconHorizontal >= MIN_HORIZONTAL_ICON_PX;
+
+    setMode((prev) => {
+      // Enter horizontal when narrow enough
+      if (prev === "vertical" && cardSize.w <= BREAKPOINT_ENTER && canUseHorizontal) {
+        return "horizontal";
+      }
+
+      // Exit back to vertical only when clearly wide again
+      if (prev === "horizontal" && cardSize.w >= BREAKPOINT_EXIT) {
+        return "vertical";
+      }
+
+      // Otherwise, stay as-is (sticky)
+      return prev;
+    });
+  }, [cardSize, sizes.iconHorizontal]);
+
+  const iconSize = mode === "horizontal" ? sizes.iconHorizontal : sizes.iconVertical;
+  const emojiSize = Math.max(12, iconSize * 0.55);
 
   return (
-    <View style={styles.card}>
-      <View style={styles.content}>
-        {/* ICON AREA (flexible) */}
-        <View style={styles.iconSlot} onLayout={onIconSlotLayout}>
-          {showIcon && (
-            <View
-              style={[
-                styles.iconCircle,
-                {
-                  width: iconSize,
-                  height: iconSize,
-                  borderRadius: iconSize / 2,
-                },
-              ]}
-            >
-              <Text style={[styles.emoji, { fontSize: emojiSize, lineHeight: emojiSize }]}>
-                {icon}
-              </Text>
-            </View>
-          )}
-        </View>
-
-        {/* TITLE AREA (stable) */}
-        <View style={styles.titleSlot}>
-          <Text style={styles.title} numberOfLines={1} ellipsizeMode="tail">
-            {title}
-          </Text>
-        </View>
+    <View style={styles.card} onLayout={onCardLayout}>
+      {/* invisible title measurement */}
+      <View style={styles.measure}>
+        <Text style={styles.titleVertical} numberOfLines={1} onLayout={onMeasureTitleLayout}>
+          {title}
+        </Text>
       </View>
+
+      {mode === "horizontal" ? (
+        <View style={styles.contentHorizontal}>
+          <View style={styles.iconSlotHorizontal}>
+            <View style={[styles.iconCircle, { width: iconSize, height: iconSize, borderRadius: iconSize / 2 }]}>
+              <Text style={[styles.emoji, { fontSize: emojiSize }]}>{icon}</Text>
+            </View>
+          </View>
+
+          <View style={styles.titleSlotHorizontal}>
+            <Text style={styles.titleHorizontal} numberOfLines={1} ellipsizeMode="tail">
+              {title}
+            </Text>
+          </View>
+        </View>
+      ) : (
+        <View style={styles.contentVertical}>
+          <View style={styles.iconSlotVertical}>
+            <View style={[styles.iconCircle, { width: iconSize, height: iconSize, borderRadius: iconSize / 2 }]}>
+              <Text style={[styles.emoji, { fontSize: emojiSize }]}>{icon}</Text>
+            </View>
+          </View>
+
+          <View style={styles.titleSlotVertical}>
+            <Text style={styles.titleVertical} numberOfLines={1} ellipsizeMode="tail">
+              {title}
+            </Text>
+          </View>
+        </View>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  
   card: {
     flex: 1,
     width: "100%",
@@ -86,23 +133,17 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
 
- 
-  content: {
-    flex: 1,
-    padding: CARD_PADDING,
+  measure: {
+    position: "absolute",
+    opacity: 0,
+    left: -9999,
+    top: -9999,
   },
-
- 
-  iconSlot: {
-    flex: 1,
-    minHeight: 0,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
 
   iconCircle: {
-    backgroundColor: "white",
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#747474",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -111,20 +152,56 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
 
-  
-  titleSlot: {
-    height: TITLE_HEIGHT,
-    marginTop: GAP,
+  // Vertical
+  contentVertical: {
+    flex: 1,
+    padding: CARD_PADDING,
     alignItems: "center",
     justifyContent: "center",
   },
-
- 
-  title: {
-    color: "white",
+  iconSlotVertical: {
+    flex: 1,
+    width: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: GAP_VERTICAL,
+  },
+  titleSlotVertical: {
+    height: TITLE_HEIGHT,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  titleVertical: {
+    color: "#FFFFFF",
     fontSize: TITLE_FONT_SIZE,
-    lineHeight: TITLE_HEIGHT,
-    fontWeight: TITLE_FONT_WEIGHT,
+    lineHeight: TITLE_LINE_HEIGHT,
+    fontWeight: "700",
     textAlign: "center",
+  },
+
+  // Horizontal
+  contentHorizontal: {
+    flex: 1,
+    padding: CARD_PADDING,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  iconSlotHorizontal: {
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: GAP_HORIZONTAL,
+  },
+  titleSlotHorizontal: {
+    height: TITLE_HEIGHT,
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "flex-start",
+  },
+  titleHorizontal: {
+    color: "#FFFFFF",
+    fontSize: TITLE_FONT_SIZE,
+    lineHeight: TITLE_LINE_HEIGHT,
+    fontWeight: "700",
+    textAlign: "left",
   },
 });
