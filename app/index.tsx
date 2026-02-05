@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 import { Text, View, StyleSheet } from "react-native";
+import EventCard from "../components/EventCard";
+
+
 
 export default function App() {
 	const dummyEvents: { title: string; icon: string }[] = [];
@@ -11,13 +14,13 @@ export default function App() {
 
 	return (
 		<View style={styles.column}>
-			<View style={styles.dummy} />
-			<View style={styles.dummy} />
-			<View style={styles.dummy} />
-			<View style={styles.dummy} />
-			<View style={styles.dummy} />
+		  {dummyEvents.map((event) => (
+			<EventCard key={event.title} title={event.title} icon={event.icon} />
+		  ))}
 		</View>
-	);
+	  );
+	  
+	  
 }
 
 const styles = StyleSheet.create({
